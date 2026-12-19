@@ -57,8 +57,13 @@ no Deployment phase: M1 tests start from stages already in `phase: action`.
 - [x] Zero runtime dependencies in `packages/engine`.
 - [x] Enemy AI golden-position suite passes (docs/09 §9), and a depth-4 enemy move takes < 50 ms
       in Node (`npm run bench`, sparse stage-like positions).
-- [ ] The same depth-4 < 50 ms check in the browser on a mid-range laptop — **open until M5**, the
-      first milestone with a UI; M1 measures in Node only.
+- [x] The same depth-4 < 50 ms check in the browser on a mid-range laptop — measured in M5 on the dev
+      bench page (`/#bench`, main thread, 3 warm-ups and 20 runs per position, the user's laptop,
+      2026-11-17; [M5 spec](superpowers/specs/2026-11-16-m5-web-ui-design.md) §9.3). The five
+      normal boards at depth 4: medians 5.0–31.0 ms, max 33 ms — **met**. The rarity boards (depth
+      capped to 3 by `enemyAI.search.maxDepthWithRarity`): medians 2.0–31.5 ms, except the Legendary
+      variant of `2r3k1/pp1b1ppp/2n5/8/4P3/2P2N2/1B6/R3K3` at median 50.0 ms, max 53 ms — **a gap of
+      a few ms on one board**, recorded and not blocking (the cap's Node figure was ≤ 40 ms).
 - [x] Deep-frozen state in tests: no mutation anywhere.
 
 **Risks:** deferred check validation is unusual; the temptation to "fix" it by validating mid-queue
@@ -167,7 +172,11 @@ Design: [the M3 spec](superpowers/specs/2026-11-11-m3-generation-solver-design.m
       was using the machine, so the First Steps and Gatehouse figures (Task 18 measured p95 13.9 s
       and 15.8 s) need re-measuring on an idle machine. The cause is the unproven boards, which run
       the solver three times; it is not a separate gap from the proven rate above. **Accepted gap
-      (user decision 2026-11-13)**; re-measured in the browser's generation Web Worker in M5.
+      (user decision 2026-11-13)**; re-measured in the browser's generation Web Worker in M5
+      (dev bench, 10 stages per template, the user's laptop, 2026-11-17), median / p95: Gatehouse
+      11.0 s / 20.6 s (**misses both**); Open Field 3.8 s / 7.8 s (**misses the median**); First
+      Steps 2.0 s / 5.9 s; Fortress 2.7 s / 9.9 s; Citadel 0.6 s / 6.2 s; Redoubt 2.1 s / 7.1 s;
+      Last Line 0.6 s / 3.3 s (met). No stage failed. The gap stays accepted.
 - [x] Every template reports a median solver mating turn within one turn of its par (10,003 stages:
       First Steps 4 vs 4, Open Field 4 vs 5, Gatehouse 3 vs 4, Fortress 3 vs 4, Citadel 3 vs 4, Last
       Line 2 vs 3, Redoubt 2 vs 2).
@@ -316,35 +325,184 @@ until a `byAct` layer ships).
 
 ## M5 — Web UI Vertical Slice
 
-**Delivers:** `apps/web` — Run Map, Stage screen, Action Queue builder, Shop, Deck, Results, Codex.
-One complete run playable start to finish in a browser.
+**Delivers:** `apps/web` — Title, Run Map, Stage (Deployment and Action), Action Queue builder,
+Chooser, Shop, Deck, Results, Codex. One complete run playable start to finish in a browser.
+Design: [M5 spec](superpowers/specs/2026-11-16-m5-web-ui-design.md) (approved 2026-11-16). The user is the first playtester and plays one full
+run to feel it; hints, onboarding highlights, full keyboard parity and art are M6.
 
 **Scope**
-- Board rendering with ghost preview and step-through.
-- Queue builder with reorder, inline affordability, named commit errors.
-- HUD: the par (`MATE IN X`) and the overtime bill, live coin preview (base + par bonus), focus, credits, salvage.
+- Board rendering (a DOM grid with an SVG overlay) with ghost preview and step-through, from the new
+  engine view helpers (`threatMap`, `deploymentStatus`, `previewSteps`, `hudEconomy`): the UI computes
+  no rule.
+- Queue builder with click-to-append, drag-to-reorder, inline affordability, named commit errors.
+- HUD: the par (`MATE IN X`) and the overtime bill, live coin preview (base + par bonus + interest),
+  focus, credits, salvage.
 - Deployment-phase screen: deck tray with durability pips, summon counter, capture telegraphing,
   START with its durability summary.
 - `STALEMATE — YOU LOSE` preview warning with confirm.
-- Shop screen per the wireframe in [07 §6](07-shop-phase.md#6-screen-layout).
-- Keyboard play, reduced motion, colorblind-safe threat icons.
+- Shop screen per the wireframe in [07 §6](07-shop-phase.md#6-screen-layout); the recovery offer reads
+  as live only while `recovery && !slots[0].sold`.
+- Restart stage before the first COMMIT ([08 §6](08-progression-and-ux.md#6-commit-undo-and-honesty)).
+- Planning arrows and square marks with the right mouse button ([08 §3.3](08-progression-and-ux.md#33-the-action-queue-builder)).
+- Mouse-first input with shortcuts (`Space`, `Z`, `←`/`→`, `C`, `D`, `Esc`), reduced motion,
+  colorblind-safe threat icons.
+- A dev toggle with **skip stage** (base reward only; the run is marked DEBUG RUN), so a stage the
+  solver could not prove does not end the playtest.
+- Generation in one Web Worker; save/resume through `localStorage` behind `RunStorage`.
+- Carry-overs: a Node-free `content` entry (M3); browser wall times for generation (M3) and the enemy
+  search (M1) on the dev bench page; the M4 "before M5" items (enum exhaustiveness in `save.ts`,
+  `loadSave` rebuilding from checked fields, boundary import allowlists, `replace_not_needed`).
 
 **Acceptance criteria**
-- [ ] A full run can be completed without touching a mouse.
-- [ ] The coin preview in the HUD always equals the payout actually awarded.
-- [ ] Every `CommitError` variant surfaces a distinct, cause-naming message.
-- [ ] No rules logic exists in `apps/web` (code review criterion; grep for legality helpers).
-- [ ] 60 fps during queue preview on a mid-range laptop; no animation blocks input.
-- [ ] Third-party playtester completes Act I of a first run without verbal instruction.
+- [x] A full run can be played in the browser from the title screen to the run Results (automated
+      full-run test, dev skip allowed): `apps/web/test/full-run.test.tsx`, "plays 9 stages from the
+      title screen to a won run, by clicking only".
+- [x] The user completes one full run in the browser (dev skip allowed). The initial playtest
+      (2026-11-17) found every stage very hard and did not finish a run, producing the findings that
+      drove M5.1 (promoted pawns leaving the board without UI explanation; summons giving check at
+      START; shop prices and stage difficulty). **Met on the M5.1 replay** (confirmed 2026-12-19):
+      the user completed one full run and confirmed stages and economy feel okay for now, with
+      further tuning expected in M6.
+- [x] The coin preview in the HUD always equals the payout actually awarded:
+      `packages/engine/test/view-preview.test.ts` (I10 property cases) and
+      `apps/web/test/action.test.tsx` ("… COMMIT pays it (I10)").
+- [x] Every `CommitError`, `RunError` and `SaveError` variant surfaces a distinct, cause-naming message:
+      `apps/web/test/messages.test.ts`.
+- [x] No rules logic exists in `apps/web` (import allowlist test + code review):
+      `apps/web/test/boundaries.test.ts` and the M5 whole-branch review; its one finding (skill
+      availability computed in the UI) was fixed with the engine's `skillUnavailable`.
+- [x] 60 fps during queue preview on a mid-range laptop; no animation blocks input (manual check,
+      recorded): the user's check on their laptop, 2026-11-17 — smooth, no stutter (subjective; no
+      DevTools trace was taken).
+- [x] Generation runs only in the Web Worker (`apps/web/test/boundaries.test.ts` fences `gen` to
+      `state/generation.worker.ts`); its browser wall times (median, p95 per template) are recorded
+      under M3 above. The Gatehouse misses both targets and Open Field the median (accepted gap).
+- [x] The browser enemy-search timing (M1's open box) is measured and recorded under M1 above:
+      depth 4 met on every normal board; one Legendary board at median 50.0 ms is a recorded gap.
+- [x] Every M4 "before M5" item is done and tested: enum exhaustiveness in `save.ts`
+      (`packages/run/test/save-enums.test.ts` plus compile-time checks), `loadSave` rebuilding from
+      checked fields (`save.test.ts`, "drops unknown keys at every level"), boundary import
+      allowlists (`boundaries.test.ts`), `replace_not_needed` (`shop.test.ts`, "replace with room is
+      refused"), the recovery offer live only while `recovery && !slots[0].sold` (`shop.test.ts`),
+      `localStorage` only behind `RunStorage` (`apps/web/test/storage.test.ts`), and the Node-free
+      content entry (`packages/content/test/parse.test.ts`). Main chunk (engine + app) 124.35 kB
+      gzipped, under the 250 KB target (docs/09 §10).
+- [x] `npm test`, `npm run typecheck`, `npm run validate` and `npm run check:links` pass: 85 test
+      files / 1,054 tests, validate 71 checks, check:links 0 broken (2026-11-17). Under parallel load
+      `packages/gen/test/bulk.test.ts` can exceed its 125 s timeout (it passes alone in ~81 s).
+
+Moved to M6 (user decisions 2026-11-16): "a full run can be completed without touching a mouse" and
+"a third-party playtester completes Act I of a first run without verbal instruction".
 
 **Risks:** the queue builder is the whole game's usability. If the preview is not instantly readable,
 sacrifice features before fidelity — reduce animation, not information.
 M3 carry-over: `@checkbreaker/gen` imports `solverSettingsFor`, `valueBandFor` and `enemyArmyValue`
 from `@checkbreaker/content`, whose module chain imports `node:fs`/`node:url` at top level; the
-generation Web Worker needs a Node-free entry for these pure helpers.
+generation Web Worker needs a Node-free entry for these pure helpers (addressed by the content parsers,
+[M5 spec](superpowers/specs/2026-11-16-m5-web-ui-design.md) §7.2).
 M3 carry-over: measure generation wall time (median and p95 per template) inside the generation Web
 Worker in a browser. M3's one-worker Node figures missed the median ≤ 3 s / p95 ≤ 15 s target for
-First Steps, the Gatehouse and Open Field (accepted gap, user decision 2026-11-13; see M3 above).
+First Steps, the Gatehouse and Open Field (accepted gap, user decision 2026-11-13; see M3 above). A
+browser miss is recorded as a gap and does not block M5.
+About a third of the stages the M4 bot reached were unproven; a human may also meet one, which is
+why the dev skip exists. It changes no rule and never appears unless the dev toggle is on.
+
+---
+
+## M5.1 — Chess promotion and no check at START
+
+**Delivers:** the two rule changes from the first M5 playtest (2026-11-17), on their own branch
+(`M5.1`, after M5 merges) and their own review. Design:
+[M5.1 spec](superpowers/specs/2026-11-17-promotion-and-start-check-design.md) (approved 2026-11-17);
+decisions in [11 S](11-open-decisions.md#s-chess-promotion-and-no-check-at-start-m51).
+
+**Scope**
+- Promotion works like chess ([02 §2.2](02-rules-framework.md#22-promotion)): on rank 8 the player
+  chooses a knight, bishop, rook or queen at the pawn's rarity; the piece stays on the board and joins
+  the deck at once (`pricePaid: 0`). `promotesTo` and the generation-time promotion roll are removed.
+- The stage-end chooser is removed: a won stage goes straight to the shop, which refuses the next
+  stage while the deck holds more than 8 pieces (`deck_over_capacity`).
+- No check at START (I16, `gives_check`) and at most one summoned queen per stage
+  (`deployment.maxQueenSummons`, `queen_limit`); new generation precondition `no_start_check`.
+- The solver and the enemy search branch on all four promotion types; the solver's deployment
+  candidates skip checks and respect the queen limit.
+- Web: promotion picker (Q/R/B/N) while building the queue, `gives_check` and `queen_limit` marks in
+  Deployment, the shop's deck gate, no Chooser screen. Save version bumped; older saves are refused.
+- Placement clue (added 2026-11-25,
+  [design](superpowers/specs/2026-11-25-placement-clue-design.md)): Deployment's free **Show a winning
+  setup** marks the solver's proven deployment; unproven stages disable it; moves are never shown.
+- **Not in scope:** economy prices, par values, enemy strength (decision P7: tuned after the replay).
+
+**Acceptance criteria**
+- [x] Engine tests:
+  - promotion to each of the four types stays on the board with the pawn's rarity and joins the deck;
+  - `promotion_required` and `promotion_not_allowed`;
+  - a promoted piece captured later in the stage is lost;
+  - I10 holds over promotions;
+  - I16 is refused at START, and `deploymentStatus` reports `gives_check`;
+  - a second summoned queen is refused (`queen_limit`), and a promotion to a queen in the same stage
+    is allowed.
+
+  Evidence: `packages/engine/test/promotion.test.ts` and `packages/engine/test/deployment.test.ts`,
+  which also covers a Unique bishop checking through its own pawn, and a summoned queen plus a queen
+  promotion. The enemy-search bench now has a promotion position: depth-4 median about 6 ms, against
+  the 50 ms bound.
+- [x] Generation: 100% of stages satisfy `no_start_check`. `bulk.test.ts` asserts this for all
+      1,000 stages, including `validationFailed` ones, and the 1,000-stage run passes. Spawned pawns
+      are capped at rank 6 (schema plus validator), so G5 cannot miss a turn-1 promotion mate.
+      `gen:report --workers 1 --stages 40` (2026-11-25) gives proven within par, median mating turn
+      against par, and wall-time median / p95:
+
+      | Template | Proven within par | Mating turn vs par | Wall median / p95 |
+      |---|---|---|---|
+      | Gatehouse | 40/40 | 3.0 vs 4 | 1.1 s / 8.9 s |
+      | First Steps | 40/40 | 3.5 vs 4 | 0.9 s / 6.9 s |
+      | Open Field | 40/40 | 4.0 vs 5 | 0.2 s / 1.0 s |
+      | Citadel | 40/40 | 3.0 vs 4 | 0.8 s / 5.9 s |
+      | Fortress | 39/40 | 3.0 vs 4 | 2.5 s / 9.0 s |
+      | Redoubt | 33/40 | 2.0 vs 2 | 1.1 s / 7.1 s |
+      | Last Line | 39/40 | 2.0 vs 3 | 1.8 s / 6.5 s |
+
+      Overall 271/280 = 96.8%, against the 95% target. Redoubt's 5 and Last Line's 1 validation
+      failures are all `no_first_turn_mate`. Every template now meets the M3 time target (median
+      ≤ 3 s, p95 ≤ 15 s) in this Node run. Nothing was re-tuned (P7).
+- [x] Run: no chooser phase; `deck_over_capacity` refuses the next stage at 9 and allows it at 8; a
+      pre-M5.1 save is refused with the version message (`packages/run/test/session.test.ts`,
+      `save.test.ts`). A 20-run bot (2026-11-25) gave 1 win and 19 losses, against M4's 0/20.
+      Every loss was `out_of_coins` on a fallback stage, mostly at stage 7. The bot had 0 crashes
+      and 0 invariant breaches.
+- [x] Web:
+  - the promotion picker appears for a move to rank 8, and the preview shows the promoted piece;
+  - `gives_check` squares are marked;
+  - the shop gate reads and works as described;
+  - the full-run test is updated and passes.
+
+  Evidence: `apps/web/test/action.test.tsx` (the picker, including a pawn advanced earlier in the
+  queue, and the picker being modal), `deployment.test.tsx`, `screens.test.tsx` (the gate, and a real
+  version-1 save under `checkbreaker.save.1`) and `full-run.test.tsx`.
+- [x] Data, schemas and the validator agree. `npm test`, `typecheck`, `validate`, `check:links` and
+      `build` pass: 86 files / 1,108 tests, 74 validator checks, 0 broken links, main chunk 125.37 kB
+      gzip (2026-11-25).
+- [x] Placement clue:
+  - the worker and the `StageSource` double pass the clue, and an unproven stage gives `null`;
+  - the run layer keeps it across `restartStage` and save/load, clears it at stage end, and
+    `loadSave` refuses a malformed clue;
+  - the Deployment button marks every clue square with the right piece, is disabled with its reason
+    on an unproven stage, and labels a piece that has since been sold or spent, on the board (dashed
+  ghost) and in a list beside it;
+  - the marks change no `deploymentStatus` verdict.
+
+  Evidence: commits 8602c1b..the fix-wave commit (`fix(web): visible clue notes and clue polish`) on M5.1. `npm test`: 87 files / 1,138 tests, all passing
+  (the bulk test did not time out under parallel load, so no solo re-run was needed). `typecheck`
+  clean; `validate`: 74 checks, 0 failures; `check:links`: 230 links, 0 broken; main chunk 126.05 kB
+  gzip (2026-11-25). Fix wave: 177 web tests, chunk 126.09 kB gzip.
+- [x] The user plays again and says whether the stages and the economy now feel right (the input for a
+      later tuning pass). Confirmed 2026-12-19: the user completed a full run on M5.1 and found the
+      stages and economy okay as a baseline for now, expecting further balance changes in M6.
+
+**Risks:** queen promotions mid-stage may make stages much easier; that is the point of the replay,
+not a reason to re-tune blind (P7). The no-check filter may lower the proven rate of some templates;
+an unproven stage still has the bonus pawn and the dev skip.
 
 ---
 
@@ -362,6 +520,9 @@ First Steps, the Gatehouse and Open Field (accepted gap, user decision 2026-11-1
 - Enemy skills on bosses (`enemyLoadout`).
 - Balance pass driven by the headless bot plus human playtests.
 - Art/audio first pass.
+- From M5: full keyboard play (board focus grid, `Enter` select, `Q`/`E` reorder), hints
+  ([08 §7](08-progression-and-ux.md#7-hints-and-chess-literacy)) and the one-time onboarding highlights
+  ([08 §5](08-progression-and-ux.md#5-onboarding-ramp)).
 
 **Acceptance criteria**
 - [ ] At least one skill from each of categories 1–5 shipped and tested (Twin Step, Ascension,
@@ -370,6 +531,8 @@ First Steps, the Gatehouse and Open Field (accepted gap, user decision 2026-11-1
       is respected by R3's stalemate count and by `enemyMove` alike (tests).
 - [ ] Gallop and Phase Step revert at R1: neither ever mates through its override (test).
 - [ ] Bosses use at least one enemy skill each, and each boss is still provably solvable (M3 suite).
+- [ ] A full run can be completed without touching a mouse (moved from M5).
+- [ ] A third-party playtester completes Act I of a first run without verbal instruction (moved from M5).
 - [ ] Balance targets: first-run Act I clear rate ≥ 70%; Act II clear rate 30–50%; median run 25–35 min.
 - [ ] No skill violates the §7 guardrail checklist (audit documented).
 - [ ] Every new skill's `ruleBroken` is a single sentence naming a specific chess rule.
@@ -401,7 +564,7 @@ enforce "one rule at a time"; a skill that needs two sentences to explain is two
 | Legendary knight / Rare+ leaps blow the solver budget | Medium | Medium | Measure in M3; cap Legendary knights per deck or tighten ability scope if needed | M3 |
 | Checkmate-only stages too hard without a fallback win | Medium | High | Solver proves a mate exists; tune par ranges and enemy bands first in M6 | M3, M6 |
 | Base reward + no capacity sink inflates coins | Medium | Medium | Headless-bot tuning of `baseReward` before prices; merges as the main deck-growth path | M4, M6 |
-| Promotion becomes a stall strategy that out-earns mating | Medium | Medium | Spawn ranks per template; coin preview decay; headless-bot tuning of `tierUpChance` | M4, M6 |
+| Promotion becomes a stall strategy that out-earns mating | Medium | Medium | Spawn ranks per template; coin preview decay; a promoted piece sells for 0 (M5.1), so promotion is never a coin source; re-measure stage ease after the M5.1 replay | M4, M5.1, M6 |
 | Deployment ply blows up the solver | Medium | High | Bounded candidate subsets and squares, sound-but-incomplete search, regeneration on miss; measure first | M3 |
 | A multi-piece deployment mates on turn 1 | Medium | Medium | Rank-4 summons sit close to the enemy zone: `no_first_turn_mate` checks single pieces and budget-fitting pairs; widen to triples if playtests find turn-1 mates | M3, M6 |
 | Flat durability 2 drains the deck too fast | Medium | High | Deliberate (unforgiving by design), but bounded: spawn points cap the drain per stage, "bring less" is a real choice, repairs, promotion; tune repair price and income, not durability, with the headless bot | M4, M6 |
