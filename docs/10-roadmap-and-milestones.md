@@ -357,11 +357,12 @@ run to feel it; hints, onboarding highlights, full keyboard parity and art are M
 - [x] A full run can be played in the browser from the title screen to the run Results (automated
       full-run test, dev skip allowed): `apps/web/test/full-run.test.tsx`, "plays 9 stages from the
       title screen to a won run, by clicking only".
-- [ ] The user completes one full run in the browser (dev skip allowed). **Not met.** The user's
-      playtest (2026-11-17) found every stage very hard and did not finish a run. Findings, all
-      open for design work: a promoted pawn leaves the board with no explanation in the UI; a summon
-      may give check to the enemy king at START; shop prices feel too high; stages feel too hard.
-      The first two are the M5.1 rule change below; prices and difficulty wait for the replay on it.
+- [x] The user completes one full run in the browser (dev skip allowed). The initial playtest
+      (2026-11-17) found every stage very hard and did not finish a run, producing the findings that
+      drove M5.1 (promoted pawns leaving the board without UI explanation; summons giving check at
+      START; shop prices and stage difficulty). **Met on the M5.1 replay** (confirmed 2026-12-19):
+      the user completed one full run and confirmed stages and economy feel okay for now, with
+      further tuning expected in M6.
 - [x] The coin preview in the HUD always equals the payout actually awarded:
       `packages/engine/test/view-preview.test.ts` (I10 property cases) and
       `apps/web/test/action.test.tsx` ("… COMMIT pays it (I10)").
@@ -495,8 +496,9 @@ decisions in [11 S](11-open-decisions.md#s-chess-promotion-and-no-check-at-start
   (the bulk test did not time out under parallel load, so no solo re-run was needed). `typecheck`
   clean; `validate`: 74 checks, 0 failures; `check:links`: 230 links, 0 broken; main chunk 126.05 kB
   gzip (2026-11-25). Fix wave: 177 web tests, chunk 126.09 kB gzip.
-- [ ] The user plays again and says whether the stages and the economy now feel right (the input for a
-      later tuning pass).
+- [x] The user plays again and says whether the stages and the economy now feel right (the input for a
+      later tuning pass). Confirmed 2026-12-19: the user completed a full run on M5.1 and found the
+      stages and economy okay as a baseline for now, expecting further balance changes in M6.
 
 **Risks:** queen promotions mid-stage may make stages much easier; that is the point of the replay,
 not a reason to re-tune blind (P7). The no-check filter may lower the proven rate of some templates;
